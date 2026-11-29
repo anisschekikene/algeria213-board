@@ -190,6 +190,62 @@ describe('board server router, filters, moderation, and expiry', () => {
         summary: 'See our portfolio at hr@startup . dz anytime.',
         contactHint: 'DM me on Reddit',
       },
+      {
+        category: 'projects' as const,
+        wilayaCode: '16',
+        title: 'Visit https : //example.com/page for portfolio',
+        summary: 'Valid summary description for testing.',
+        contactHint: 'DM me on Reddit',
+      },
+      {
+        category: 'freelance' as const,
+        wilayaCode: '16',
+        title: 'Visit Example.Net for full portfolio',
+        summary: 'Valid summary description for testing.',
+        contactHint: 'DM me on Reddit',
+      },
+      {
+        category: 'freelance' as const,
+        wilayaCode: '16',
+        title: 'Visit MyAgency.Fr for full portfolio',
+        summary: 'Valid summary description for testing.',
+        contactHint: 'DM me on Reddit',
+      },
+      {
+        category: 'projects' as const,
+        wilayaCode: '16',
+        title: 'Visit MYCHANNEL.TV for live stream',
+        summary: 'Valid summary description for testing.',
+        contactHint: 'DM me on Reddit',
+      },
+      {
+        category: 'services' as const,
+        wilayaCode: '16',
+        title: 'Visit example. com for full portfolio',
+        summary: 'Valid summary description for testing.',
+        contactHint: 'DM me on Reddit',
+      },
+      {
+        category: 'projects' as const,
+        wilayaCode: '16',
+        title: 'Join t. me/dz for community',
+        summary: 'Valid summary description for testing.',
+        contactHint: 'DM me on Reddit',
+      },
+      {
+        category: 'freelance' as const,
+        wilayaCode: '16',
+        title: 'Email hr @ site.ai for details',
+        summary: 'Valid summary description for testing.',
+        contactHint: 'DM me on Reddit',
+      },
+      {
+        category: 'projects' as const,
+        wilayaCode: '16',
+        title: 'Check site.ai:8080 for demo',
+        summary: 'Valid summary description for testing.',
+        contactHint: 'DM me on Reddit',
+      },
     ];
 
     for (const badInput of invalidInputs) {
@@ -294,7 +350,7 @@ describe('board server router, filters, moderation, and expiry', () => {
       ).toISOString()
     );
 
-    // Sentence-boundary typo (dev.App) and .ai filename are not rejected as URLs
+    // Sentence-boundary typo (dev.App), .ai filename, spaced comma date, and safe prose are not rejected
     await redis.del(KEYS.rateCooldown('trusted_dz'));
     const proseBoundaryRes = await caller.board.createListing({
       category: 'projects',
@@ -305,6 +361,17 @@ describe('board server router, filters, moderation, and expiry', () => {
     });
     expect(proseBoundaryRes.status).toBe('approved');
     expect(proseBoundaryRes.state.totalActiveCount).toBe(2);
+
+    await redis.del(KEYS.rateCooldown('trusted_dz'));
+    const spacedDateProseRes = await caller.board.createListing({
+      category: 'projects',
+      wilayaCode: '31',
+      title: 'Event 02, 12, 2026 5 spots left in Oran',
+      summary: 'I use Notion. So yeah, C# and .NET Core plus UI/UX skills welcome.',
+      contactHint: 'DM u/trusted_dz on Reddit',
+    });
+    expect(spacedDateProseRes.status).toBe('approved');
+    expect(spacedDateProseRes.state.totalActiveCount).toBe(3);
 
     // Lookup failures / undefined / invalid date fall back safely to pending
     addTrustedUser(mocks, 'fallback_user', 30, 50, 50);
