@@ -4,19 +4,22 @@ import { hasForbiddenDash } from './wilayas';
 const ZERO_WIDTH_REGEX =
   /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD\u180E]/g;
 
+const COMBINING_DIACRITICS_REGEX = /[\u0300-\u036f\u064B-\u065F\u0670]/g;
+
 const ARABIC_INDIC_DIGIT_REGEX = /[\u0660-\u0669\u06F0-\u06F9]/g;
 
 export const prepareTextForInspection = (raw: string): string =>
   raw
     .replace(ZERO_WIDTH_REGEX, '')
     .normalize('NFKC')
+    .replace(COMBINING_DIACRITICS_REGEX, '')
     .replace(ARABIC_INDIC_DIGIT_REGEX, (ch) => {
       const code = ch.charCodeAt(0);
       const digit = code >= 0x06f0 ? code - 0x06f0 : code - 0x0660;
       return String(digit);
     });
 
-const SEP = '[ \\t.\\-_()/]{0,3}';
+const SEP = '[\\s.\\-_()/,*]{0,3}';
 
 const INTL_DZ_PHONE_REGEX = new RegExp(
   `(?<!\\d)(?:\\+|00)?${SEP}2${SEP}1${SEP}3${SEP}(?:0${SEP})?(?:[567](?:${SEP}\\d){8}|[234](?:${SEP}\\d){7})(?!\\d)`
@@ -30,11 +33,11 @@ export const containsAlgerianPhoneNumber = (raw: string): boolean => {
   const pre = prepareTextForInspection(raw);
   const withoutDates = pre
     .replace(
-      /\b(0?[1-9]|[12]\d|3[01])[/.-](0?[1-9]|1[0-2])[/.-](19|20)\d{2}\b/g,
+      /\b(0?[1-9]|[12]\d|3[01])[/.,-](0?[1-9]|1[0-2])[/.,-](19|20)\d{2}\b/g,
       ' '
     )
     .replace(
-      /\b(19|20)\d{2}[/.-](0?[1-9]|1[0-2])[/.-](0?[1-9]|[12]\d|3[01])\b/g,
+      /\b(19|20)\d{2}[/.,-](0?[1-9]|1[0-2])[/.,-](0?[1-9]|[12]\d|3[01])\b/g,
       ' '
     );
 
@@ -44,20 +47,45 @@ export const containsAlgerianPhoneNumber = (raw: string): boolean => {
   );
 };
 
-const PROTOCOL_REGEX = /\b(?:https?|ftp):\/\/|\b(?:tg|whatsapp|mailto):/i;
+const PROTOCOL_REGEX =
+  /\b(?:h(?:tt|xx)ps?|ftp|tg|whatsapp|discord|viber)\s*:\/\/|\b(?:tg|whatsapp|mailto):/i;
 const WWW_REGEX = /\bwww\.[a-z0-9-]/i;
+
+const EMAIL_REGEX =
+  /(?:^|[\s(["',:;])([a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(?=$|[\s)\]"',:;!?./])/i;
 
 const INVITE_OR_SHORTENER_REGEX =
   /(?:^|[\s(["',:;])(?:t\.me|telegram\.me|telegram\.dog|discord\.gg|discord\.com\/invite|discordapp\.com\/invite|chat\.whatsapp\.com|wa\.me|signal\.group|bit\.ly|tinyurl\.com|t\.co|goo\.gl|rb\.gy|is\.gd|cutt\.ly|shorturl\.at|ow\.ly|tiny\.cc|rebrand\.ly|lnkd\.in|fb\.me|youtu\.be|forms\.gle|linktr\.ee|dub\.sh)(?=$|[\s)\]"',:;!?/])/i;
 
+const NOTION_REGEX =
+  /(?:^|[\s(["',:;])(?:notion|Notion|NOTION)\.(?:so|SO)(?=$|[\s)\]"',:;!?/])/;
+
 const BENIGN_TECH_TOKENS_REGEX = /\b(?:asp\.net|vb\.net)\b/gi;
 
+const STRICT_TLDS = new Set([
+  'com',
+  'org',
+  'dz',
+  'xyz',
+  'io',
+  'gg',
+  'ly',
+  'gl',
+  'gy',
+  'gd',
+  'vercel',
+  'netlify',
+  'github',
+]);
+
+const UPPERCASE_PROSE_TLDS = new Set(['tv', 'uk', 'eu', 'vip', 'cc']);
+
 const UNAMBIGUOUS_TLDS =
-  'com|net|org|dz|fr|ma|tn|eg|uk|de|ca|eu|nl|be|ch|es|info|biz|xyz|io|co|ai|dev|app|site|online|store|shop|tech|cloud|agency|studio|pro|gg|ly|gl|gy|gd|cc|tv|page|link|click|club|vip|wiki|live|news|blog|media|email|vercel|netlify|github';
+  'com|net|org|dz|fr|ma|tn|eg|uk|de|ca|eu|nl|be|ch|es|info|biz|xyz|io|co|dev|app|site|online|store|shop|tech|cloud|agency|studio|pro|gg|ly|gl|gy|gd|cc|tv|page|link|click|club|vip|wiki|live|news|blog|media|email|vercel|netlify|github';
 
 const BARE_DOMAIN_REGEX = new RegExp(
-  `(?:^|[\\s(["',:;])([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.(?:${UNAMBIGUOUS_TLDS}))(?=$|[\\s)\\]"',:;!?/])`,
-  'i'
+  `(?:^|[\\s(["',:;])([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\\.(${UNAMBIGUOUS_TLDS}))(?=$|[\\s)\\]"',:;!?/])`,
+  'gi'
 );
 
 const PATH_DOMAIN_REGEX =
@@ -74,19 +102,48 @@ export const containsUrlOrInvite = (raw: string): boolean => {
       /\s*(?:\[\s*\.\s*\]|\(\s*\.\s*\)|\{\s*\.\s*\}|\[\s*dot\s*\]|\(\s*dot\s*\)|\{\s*dot\s*\})\s*/gi,
       '.'
     )
-    .replace(/([a-z0-9-])\s+dot\s+(?=[a-z0-9-])/gi, '$1.');
+    .replace(/([a-z0-9-])\s+dot\s+(?=[a-z0-9-])/gi, '$1.')
+    .replace(/([a-z0-9-])\s+\.\s*(?=[a-z0-9-])/gi, '$1.')
+    .replace(/\b(www)\.\s+(?=[a-z0-9-])/gi, '$1.');
 
   if (WWW_REGEX.test(deobfuscated)) {
     return true;
   }
 
-  if (INVITE_OR_SHORTENER_REGEX.test(deobfuscated)) {
+  if (EMAIL_REGEX.test(deobfuscated)) {
+    return true;
+  }
+
+  if (
+    INVITE_OR_SHORTENER_REGEX.test(deobfuscated) ||
+    NOTION_REGEX.test(deobfuscated)
+  ) {
     return true;
   }
 
   const scanCopy = deobfuscated.replace(BENIGN_TECH_TOKENS_REGEX, ' ');
 
-  return BARE_DOMAIN_REGEX.test(scanCopy) || PATH_DOMAIN_REGEX.test(scanCopy);
+  for (const match of scanCopy.matchAll(BARE_DOMAIN_REGEX)) {
+    const fullDomain = match[1];
+    const tld = match[2];
+    if (!fullDomain || !tld) continue;
+
+    const lowerTld = tld.toLowerCase();
+    if (STRICT_TLDS.has(lowerTld)) {
+      return true;
+    }
+    if (tld === lowerTld) {
+      return true;
+    }
+    if (
+      fullDomain === fullDomain.toUpperCase() &&
+      !UPPERCASE_PROSE_TLDS.has(lowerTld)
+    ) {
+      return true;
+    }
+  }
+
+  return PATH_DOMAIN_REGEX.test(scanCopy);
 };
 
 export type TextFieldValidationOptions = {

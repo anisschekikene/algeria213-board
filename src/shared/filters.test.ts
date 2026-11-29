@@ -9,8 +9,10 @@ import { filterListings, getDaysRemaining, isListingExpired, type BoardListing }
 
 describe('filters', () => {
   describe('prepareTextForInspection', () => {
-    it('strips zero-width characters, applies NFKC, and converts Arabic-Indic digits', () => {
+    it('strips zero-width characters, combining diacritics, applies NFKC, and converts Arabic-Indic digits', () => {
       expect(prepareTextForInspection('0\u200B5\u200C55')).toBe('0555');
+      expect(prepareTextForInspection('0\u0301555123456')).toBe('0555123456');
+      expect(prepareTextForInspection('0\u064E555123456')).toBe('0555123456');
       expect(prepareTextForInspection('\u0660\u0665\u0665\u0665\u0661\u0662\u0663\u0664\u0665\u0666')).toBe(
         '0555123456'
       );
@@ -26,8 +28,12 @@ describe('filters', () => {
       '07.70.11.22.33',
       '(0555) 12 34 56',
       '05/55/12/34/56',
+      '05,55,12,34,56',
+      '0555*12*34*56',
       '0 5 5 5 1 2 3 4 5 6',
       '0\u200B555123456',
+      '0\u0301555123456',
+      '0\u064E555123456',
       '\u0660\u0665\u0665\u0665\u0661\u0662\u0663\u0664\u0665\u0666',
       '+213 555 12 34 56',
       '+213 (0) 6 61 22 33 44',
@@ -44,13 +50,17 @@ describe('filters', () => {
 
     it.each([
       'Budget 5000 DA per day',
+      'Budget 5,000 DA per day',
       'Salary 25000 DZD negotiable',
+      'Salary 25,000 DZD negotiable',
       'Price 50 000 000 centimes',
       'Starting in 2026',
       'Available 05/12/2026 for 2 weeks',
+      'Available 05,12,2026 for 2 weeks',
       '05/12/2026 to 20/12/2026 in Algiers',
       'Hours 08:00 - 17:00 daily',
       'CCP RIP 00799999001234567890',
+      'F3 85m2 apartment in Algiers',
       'Node.js developer needed in Oran',
     ])('allows benign numbers and dates: %s', (sample) => {
       expect(containsAlgerianPhoneNumber(sample)).toBe(false);
@@ -61,9 +71,23 @@ describe('filters', () => {
     it.each([
       'See https://example.com for info',
       'Check http://my-site.dz',
+      'Check hxxps://example.com/offer',
+      'Check hxxp://example.com',
+      'Check https ://example.com',
+      'Check http ://example.com',
+      'Join discord://invite/abc',
+      'Call via viber://chat',
       'Visit www.example.com',
+      'Visit www . site . dz',
+      'Visit www. site. dz',
+      'Email founder@myagency.com',
+      'Contact hr@startup.dz',
+      'Contact hr@startup . dz',
       'Join t.me/algeriadevs',
+      'Join t . me/dz',
+      'Join t.Me/dz',
       'Reach me on discord.gg/abc123',
+      'Reach me on discord.gg/x',
       'Invite discord.com/invite/xyz',
       'Group chat.whatsapp.com/AbCdEf',
       'Message wa.me/213555123456',
@@ -73,16 +97,26 @@ describe('filters', () => {
       'Form goo.gl/forms',
       'Short rb.gy/test',
       'Portfolio at example.com',
+      'Visit example . com for portfolio',
       'Agency site myagency.dz',
+      'Check dev.app for demo',
+      'Pricing at dev.app/pricing',
+      'See https://dev.app now',
+      'Visit DEV.COM for specs',
       'Obfuscated example[.]com',
       'Obfuscated example(dot)com',
       'Obfuscated example [dot] com',
       'Obfuscated discord(.)gg/xyz',
       'Obfuscated t dot me/xyz',
       'Chained sub dot example dot com',
+      'See notion.so for details',
       'Doc at notion.so/my-page',
+      'Notes at notion . so',
       'Profile about.me/ali',
-    ])('blocks URL or invite variant: %s', (sample) => {
+      'See https://site.ai',
+      'Check www.site.ai',
+      'App at site.ai/app',
+    ])('blocks URL, email, or invite variant: %s', (sample) => {
       expect(containsUrlOrInvite(sample)).toBe(true);
     });
 
@@ -94,8 +128,20 @@ describe('filters', () => {
       'Release v1.0 and v2.4.1 ready',
       'Pi is roughly 3.14',
       'Posted for r/Algeria_213 by u/testuser',
+      'Ping @myhandle or u/alice on Reddit',
       'Looking for a dev.In Algiers for 3 months',
-    ])('allows safe tech terms and Reddit references: %s', (sample) => {
+      'Need a dev. App must work offline.',
+      'Great flat. Info via DM.',
+      'Tech club. News shared weekly.',
+      'Good dev. In Algiers.',
+      'Need a mobile dev.App must work offline in Algiers.',
+      'Hiring a dev.Pro skills required',
+      'Great flat.Info via DM',
+      'Clean studio.Site visit possible',
+      'Tech club.News shared weekly',
+      'Selling smart tv.TV works great',
+      'Need designer who exports logo.ai files',
+    ])('allows safe tech terms, prose boundaries, filenames, and Reddit references: %s', (sample) => {
       expect(containsUrlOrInvite(sample)).toBe(false);
     });
   });

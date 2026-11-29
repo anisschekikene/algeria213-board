@@ -169,6 +169,27 @@ describe('board server router, filters, moderation, and expiry', () => {
         summary: 'Evening lessons for university students in Algiers.',
         contactHint: 'discord.gg/abc123',
       },
+      {
+        category: 'freelance' as const,
+        wilayaCode: '16',
+        title: 'Email founder@myagency.com for details',
+        summary: 'Looking for a web developer for a local retail project.',
+        contactHint: 'DM me on Reddit',
+      },
+      {
+        category: 'projects' as const,
+        wilayaCode: '31',
+        title: 'Join our chat today',
+        summary: 'Join our group at t . me/algeriadev for more jobs.',
+        contactHint: 'DM me on Reddit',
+      },
+      {
+        category: 'services' as const,
+        wilayaCode: '16',
+        title: 'Design studio offer',
+        summary: 'See our portfolio at hr@startup . dz anytime.',
+        contactHint: 'DM me on Reddit',
+      },
     ];
 
     for (const badInput of invalidInputs) {
@@ -272,6 +293,18 @@ describe('board server router, filters, moderation, and expiry', () => {
         Date.parse(trustedRes.listing.createdAt) + LISTING_TTL_MS
       ).toISOString()
     );
+
+    // Sentence-boundary typo (dev.App) and .ai filename are not rejected as URLs
+    await redis.del(KEYS.rateCooldown('trusted_dz'));
+    const proseBoundaryRes = await caller.board.createListing({
+      category: 'projects',
+      wilayaCode: '16',
+      title: 'Need a mobile dev.App must work offline',
+      summary: 'Looking for a designer who exports logo.ai files too.',
+      contactHint: 'DM u/trusted_dz on Reddit',
+    });
+    expect(proseBoundaryRes.status).toBe('approved');
+    expect(proseBoundaryRes.state.totalActiveCount).toBe(2);
 
     // Lookup failures / undefined / invalid date fall back safely to pending
     addTrustedUser(mocks, 'fallback_user', 30, 50, 50);
